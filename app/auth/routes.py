@@ -1,7 +1,7 @@
 import logging
 import re
 from flask import request, jsonify, g
-from app import db
+from app import db, limiter
 from app.models import User
 from app.auth import auth_bp
 from app.auth.tokens import generate_access_token, generate_refresh_token, decode_token
@@ -12,6 +12,7 @@ log = logging.getLogger(__name__)
 
 
 @auth_bp.route("/register", methods=["POST"])
+@limiter.limit("5 per minute")
 def register():
     data = request.get_json()
 
@@ -48,6 +49,7 @@ def register():
 
 
 @auth_bp.route("/login", methods=["POST"])
+@limiter.limit("10 per minute")
 def login():
     data = request.get_json()
 

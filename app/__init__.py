@@ -1,8 +1,11 @@
 import logging
 from flask import Flask, jsonify
 from flask_sqlalchemy import SQLAlchemy
+from flask_limiter import Limiter
+from flask_limiter.util import get_remote_address
 
 db = SQLAlchemy()
+limiter = Limiter(key_func=get_remote_address, default_limits=[])
 log = logging.getLogger(__name__)
 
 
@@ -21,6 +24,9 @@ def create_app(config_class=None):
     )
 
     db.init_app(app)
+
+    if not app.config.get("TESTING"):
+        limiter.init_app(app)
 
     from app.auth import auth_bp
     from app.api import api_bp

@@ -13,8 +13,7 @@ services:
 
   test:
     build: .
-    command: >
-      sh -c "pip install pytest pytest-cov && pytest -v --tb=short"
+    command: pytest -v --tb=short
     environment:
       - SECRET_KEY=test-key
       - DATABASE_URL=sqlite:///:memory:
