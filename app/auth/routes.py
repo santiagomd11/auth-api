@@ -4,8 +4,9 @@ from flask import request, jsonify, g
 from app import db
 from app.models import User
 from app.auth import auth_bp
-from app.auth.tokens import generate_access_token, generate_refresh_token
+from app.auth.tokens import generate_access_token, generate_refresh_token, decode_token
 from app.auth.decorators import token_required
+import jwt as pyjwt
 
 log = logging.getLogger(__name__)
 
@@ -106,3 +107,46 @@ def change_password():
     log.info("User %s changed password", user.username)
 
     return jsonify({"message": "Password updated"}), 200
+
+
+@auth_bp.route("/refresh", methods=["POST"])
+def refresh():
+    data = request.get_json()
+
+    if not data or "refresh_token" not in data:
+        return jsonify({"error": "Refresh token is required"}), 400
+
+    try:
+        payload = decode_token(data["refresh_token"])
+    except pyjwt.ExpiredSignatureError:
+        return jsonify({"error": "Refresh token has expired"}), 401
+    except pyjwt.InvalidTokenError:
+        return jsonify({"error": "Invalid refresh token"}), 401
+
+    if payload.get("type") != "refresh":
+        return jsonify({"error": "Invalid token type"}), 401
+
+    user = db.session.get(User, payload["sub"])
+    if not user or not user.is_active:
+        return jsonify({"error": "User not found or deactivated"}), 401
+
+    access_payload = {
+        "sub": payload["sub"],
+        "username": payload["username"],
+        "role": payload["role"],
+        "type": "access",
+    }
+
+    from datetime import datetime, timedelta, timezone
+    from flask import current_app
+    now = datetime.now(timezone.utc)
+    access_payload["iat"] = now
+    access_payload["exp"] = now + timedelta(
+        seconds=current_app.config["JWT_ACCESS_TOKEN_EXPIRES"]
+    )
+
+    new_access = pyjwt.encode(
+        access_payload, current_app.config["SECRET_KEY"], algorithm="HS256"
+    )
+
+    return jsonify({"access_token": new_access}), 200
