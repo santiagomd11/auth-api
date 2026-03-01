@@ -1,10 +1,11 @@
 import logging
 import re
-from flask import request, jsonify
+from flask import request, jsonify, g
 from app import db
 from app.models import User
 from app.auth import auth_bp
 from app.auth.tokens import generate_access_token, generate_refresh_token
+from app.auth.decorators import token_required
 
 log = logging.getLogger(__name__)
 
@@ -73,3 +74,35 @@ def login():
         "refresh_token": generate_refresh_token(user),
         "user": user.to_dict(),
     }), 200
+
+
+@auth_bp.route("/change-password", methods=["POST"])
+@token_required
+def change_password():
+    data = request.get_json()
+
+    if not data:
+        return jsonify({"error": "Request body is required"}), 400
+
+    current_password = data.get("current_password", "")
+    new_password = data.get("new_password", "")
+
+    if not current_password or not new_password:
+        return jsonify({"error": "Both current and new password are required"}), 400
+
+    if len(new_password) < 8:
+        return jsonify({"error": "New password must be at least 8 characters"}), 400
+
+    user = db.session.get(User, g.current_user["sub"])
+    if not user:
+        return jsonify({"error": "User not found"}), 404
+
+    if not user.check_password(current_password):
+        return jsonify({"error": "Current password is incorrect"}), 401
+
+    user.set_password(new_password)
+    db.session.commit()
+
+    log.info("User %s changed password", user.username)
+
+    return jsonify({"message": "Password updated"}), 200
